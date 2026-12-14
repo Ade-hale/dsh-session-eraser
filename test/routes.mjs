@@ -22,18 +22,22 @@ fs.writeFileSync(path.join(home, 'sessions', wsKey, 'session-keep-me', 'session.
 
 const routes = new Map()
 const events = []
+let rejection = null
+let injectedDeps = null
+let connectionStub = { requestRejection: () => rejection }
 const ctx = {
   logger: { warn: () => {} },
   emit: (name, arg) => events.push([name, arg]),
-  inject: (_deps, cb) => cb({
+  get: (name) => (name === 'connection' ? connectionStub : undefined),
+  inject: (deps, cb) => { injectedDeps = deps; return cb({
     webServer,
     workspaceRegistry: registry,
     logger: ctx.logger,
     effect: (fn) => { fn(); return () => {} },
-  }),
+  }) },
   effect: (fn) => { fn(); return () => {} },
 }
-const webServer = { register: (route) => { routes.set(route.path, route.handler); return () => {} } }
+const webServer = { register: (route) => { routes.set(route.path, route); return () => {} } }
 const calls = []
 const registry = {
   unpinSession: async (id) => calls.push(['unpin', id]),
@@ -69,7 +73,7 @@ const cross = { host: '127.0.0.1:55330', origin: 'https://evil.example', 'sec-fe
 
 async function hit(routePath, method, headers, body) {
   const r = res()
-  await routes.get(routePath)(req(method, headers, body), r)
+  await routes.get(routePath).handler(req(method, headers, body), r)
   return r.out
 }
 
@@ -145,6 +149,35 @@ check('retention purged the 2020 entry', out.status === 200 && !fs.existsSync(pa
 // 11. method guards
 out = await hit('/session-delete/delete', 'GET', same, null)
 check('GET on delete route returns 405', out.status === 405, out)
+
+// 12. DSH admission, capability-detected across host versions
+check('connection is not a hard inject dependency', !injectedDeps.includes('connection'), injectedDeps)
+check('every route declares auth required', [...routes.values()].every((r) => r.auth === 'required'), [...routes.values()].map((r) => r.auth))
+rejection = 401
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('requestRejection 401 passed through (old host)', out.status === 401 && out.body.error === 'unauthorized', out)
+rejection = 403
+out = await hit('/session-delete/delete', 'POST', same, { sessionId: 'keep-me' })
+check('requestRejection 403 passed through (old host)', out.status === 403 && out.body.error === 'unauthorized', out)
+rejection = null
+out = await hit('/session-delete/delete', 'POST', cross, { sessionId: 'keep-me' })
+check('admitted but cross-site still refused by guard', out.status === 403 && out.body.error === 'cross-site', out)
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('admitted same-origin request passes', out.status === 200, out)
+// DSH 0.2.3+/0.3.0 removed requestRejection; the host WebServer enforces
+// auth: 'required' before the handler, so the handler must defer, not refuse.
+connectionStub = {}
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('host without requestRejection defers to host admission', out.status === 200, out)
+connectionStub = null
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('missing connection service defers to host admission', out.status === 200, out)
+connectionStub = { requestRejection: () => { throw new Error('host drift') } }
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('throwing requestRejection defers to host admission', out.status === 200, out)
+connectionStub = { requestRejection: () => 500 }
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('non-401/403 rejection value is not a refusal', out.status === 200, out)
 
 fs.rmSync(home, { recursive: true, force: true })
 console.log(fails.length === 0 ? '\nALL PASS' : `\n${fails.length} FAILED: ${fails.join(', ')}`)

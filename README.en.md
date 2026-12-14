@@ -33,13 +33,13 @@ DeepSeek Harness (DSH) sessions can be forked and archived, but never deleted: t
 | **Clear references** | Drops the projection cache entry, the workspace `sessionIds` membership, and the pin / archive references (through the durable workspace registry) | Each cleanup step is independent; one failing never undoes the delete, it only logs |
 | **Instant refresh** | Broadcasts the official `api-session/removed` event | Sidebar and workspace view update immediately, no page reload |
 | **Running protection** | A running session's log file is held open, so the delete answers `409` and tells you to stop it first | If any move fails, already-moved directories are rolled back on a best-effort basis — never a half delete |
-| **Same-origin guard** | Every route checks `Origin`/`Host` and `Sec-Fetch-Site`, and rejects non-JSON writes with no Origin | A page on another site cannot delete your sessions with a cross-site request |
+| **DSH admission + same-origin guard** | Every route first passes DSH's official admission: routes declare `auth: 'required'` (enforced by the host WebServer before the handler on 0.2.3+/0.3.0), and on older hosts (<= 0.2.2) the handler calls `connection.requestRejection(req)`, then checks `Origin`/`Host` and `Sec-Fetch-Site`, and rejects non-JSON writes with no Origin | An unauthenticated or cross-site page cannot call the routes to delete your sessions |
 | **Restore never overwrites** | If the target directory already exists, restore answers `409` instead of replacing it | Two logs never contaminate each other |
 | **Deleting the open session** | Deleting the session currently shown in the main view reloads the page | You land on a fresh blank session instead of a dead view |
 
 ### What happens on delete
 
-1. The client sends the `sessionId` (or a `sessionIds` array) to the host route `POST /session-delete/delete`; the host checks the request origin, then the id format.
+1. The client sends the `sessionId` (or a `sessionIds` array) to the host route `POST /session-delete/delete`; the host runs DSH admission and the origin check, then validates the id format.
 2. The host locates the session's on-disk directory across every workspace key — trying the raw id, with and without the `session-` prefix, and the path-encoded spelling, so id format differences don't hide it.
 3. Found directories are moved into the trash one by one; if any move fails, the ones already moved are rolled back and the route answers `409`, with no side effects.
 4. The projection cache is dropped, and the workspace registry unpins, unarchives, and detaches the session from every workspace.

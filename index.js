@@ -6,7 +6,9 @@
  * The shipped GUI only offers fork and archive; this plugin adds the missing
  * delete route so the session context menu can remove a session for real.
  *
- * Routes (same DSH origin, same-origin guard applied to every one):
+ * Routes (DSH admission on every one: `auth: 'required'` for the 0.2.3+/0.3.0
+ * WebServer fence, `connection.requestRejection(req)` called when the host
+ * still provides it (<= 0.2.2), plus a same-origin guard):
  *   POST /session-delete/delete          { sessionId } | { sessionIds: [] }
  *   GET  /session-delete/trash                        -> { entries }
  *   POST /session-delete/trash/restore   { name }
@@ -360,8 +362,32 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/delete`,
       handler: async (req, res) => {
+        // Admission, capability-detected: DSH <= 0.2.2 exposes
+        // connection.requestRejection(req); 0.2.3+/0.3.0 removed it and the
+        // WebServer enforces this route's auth: 'required' before the handler
+        // runs. Call the gate only when it exists -- failing closed on its
+        // absence would refuse every request on the new host.
+        let conn = null
+        try {
+          conn = typeof ctx.get === 'function' ? ctx.get('connection') : ctx.connection
+        } catch {
+          conn = null
+        }
+        if (conn && typeof conn.requestRejection === 'function') {
+          let rejection = null
+          try {
+            rejection = conn.requestRejection(req)
+          } catch (error) {
+            log(`session-delete: requestRejection failed, deferring to host admission: ${error}`)
+          }
+          if (rejection === 401 || rejection === 403) {
+            send(res, rejection, { ok: false, error: 'unauthorized' })
+            return
+          }
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -403,8 +429,32 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash`,
       handler: async (req, res) => {
+        // Admission, capability-detected: DSH <= 0.2.2 exposes
+        // connection.requestRejection(req); 0.2.3+/0.3.0 removed it and the
+        // WebServer enforces this route's auth: 'required' before the handler
+        // runs. Call the gate only when it exists -- failing closed on its
+        // absence would refuse every request on the new host.
+        let conn = null
+        try {
+          conn = typeof ctx.get === 'function' ? ctx.get('connection') : ctx.connection
+        } catch {
+          conn = null
+        }
+        if (conn && typeof conn.requestRejection === 'function') {
+          let rejection = null
+          try {
+            rejection = conn.requestRejection(req)
+          } catch (error) {
+            log(`session-delete: requestRejection failed, deferring to host admission: ${error}`)
+          }
+          if (rejection === 401 || rejection === 403) {
+            send(res, rejection, { ok: false, error: 'unauthorized' })
+            return
+          }
+        }
         if (req.method !== 'GET') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -428,8 +478,32 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash/restore`,
       handler: async (req, res) => {
+        // Admission, capability-detected: DSH <= 0.2.2 exposes
+        // connection.requestRejection(req); 0.2.3+/0.3.0 removed it and the
+        // WebServer enforces this route's auth: 'required' before the handler
+        // runs. Call the gate only when it exists -- failing closed on its
+        // absence would refuse every request on the new host.
+        let conn = null
+        try {
+          conn = typeof ctx.get === 'function' ? ctx.get('connection') : ctx.connection
+        } catch {
+          conn = null
+        }
+        if (conn && typeof conn.requestRejection === 'function') {
+          let rejection = null
+          try {
+            rejection = conn.requestRejection(req)
+          } catch (error) {
+            log(`session-delete: requestRejection failed, deferring to host admission: ${error}`)
+          }
+          if (rejection === 401 || rejection === 403) {
+            send(res, rejection, { ok: false, error: 'unauthorized' })
+            return
+          }
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -470,8 +544,32 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash/purge`,
       handler: async (req, res) => {
+        // Admission, capability-detected: DSH <= 0.2.2 exposes
+        // connection.requestRejection(req); 0.2.3+/0.3.0 removed it and the
+        // WebServer enforces this route's auth: 'required' before the handler
+        // runs. Call the gate only when it exists -- failing closed on its
+        // absence would refuse every request on the new host.
+        let conn = null
+        try {
+          conn = typeof ctx.get === 'function' ? ctx.get('connection') : ctx.connection
+        } catch {
+          conn = null
+        }
+        if (conn && typeof conn.requestRejection === 'function') {
+          let rejection = null
+          try {
+            rejection = conn.requestRejection(req)
+          } catch (error) {
+            log(`session-delete: requestRejection failed, deferring to host admission: ${error}`)
+          }
+          if (rejection === 401 || rejection === 403) {
+            send(res, rejection, { ok: false, error: 'unauthorized' })
+            return
+          }
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -500,8 +598,32 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash/empty`,
       handler: async (req, res) => {
+        // Admission, capability-detected: DSH <= 0.2.2 exposes
+        // connection.requestRejection(req); 0.2.3+/0.3.0 removed it and the
+        // WebServer enforces this route's auth: 'required' before the handler
+        // runs. Call the gate only when it exists -- failing closed on its
+        // absence would refuse every request on the new host.
+        let conn = null
+        try {
+          conn = typeof ctx.get === 'function' ? ctx.get('connection') : ctx.connection
+        } catch {
+          conn = null
+        }
+        if (conn && typeof conn.requestRejection === 'function') {
+          let rejection = null
+          try {
+            rejection = conn.requestRejection(req)
+          } catch (error) {
+            log(`session-delete: requestRejection failed, deferring to host admission: ${error}`)
+          }
+          if (rejection === 401 || rejection === 403) {
+            send(res, rejection, { ok: false, error: 'unauthorized' })
+            return
+          }
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
