@@ -22,18 +22,21 @@ fs.writeFileSync(path.join(home, 'sessions', wsKey, 'session-keep-me', 'session.
 
 const routes = new Map()
 const events = []
+let rejection = null
+let injectedDeps = null
 const ctx = {
   logger: { warn: () => {} },
   emit: (name, arg) => events.push([name, arg]),
-  inject: (_deps, cb) => cb({
+  inject: (deps, cb) => { injectedDeps = deps; return cb({
     webServer,
     workspaceRegistry: registry,
+    connection: { requestRejection: () => rejection },
     logger: ctx.logger,
     effect: (fn) => { fn(); return () => {} },
-  }),
+  }) },
   effect: (fn) => { fn(); return () => {} },
 }
-const webServer = { register: (route) => { routes.set(route.path, route.handler); return () => {} } }
+const webServer = { register: (route) => { routes.set(route.path, route); return () => {} } }
 const calls = []
 const registry = {
   unpinSession: async (id) => calls.push(['unpin', id]),
@@ -69,7 +72,7 @@ const cross = { host: '127.0.0.1:55330', origin: 'https://evil.example', 'sec-fe
 
 async function hit(routePath, method, headers, body) {
   const r = res()
-  await routes.get(routePath)(req(method, headers, body), r)
+  await routes.get(routePath).handler(req(method, headers, body), r)
   return r.out
 }
 
@@ -145,6 +148,25 @@ check('retention purged the 2020 entry', out.status === 200 && !fs.existsSync(pa
 // 11. method guards
 out = await hit('/session-delete/delete', 'GET', same, null)
 check('GET on delete route returns 405', out.status === 405, out)
+
+// 12. DSH connection admission (requestRejection) gates every route
+check('connection service is injected', injectedDeps.includes('connection'), injectedDeps)
+check('every route declares auth required', [...routes.values()].every((r) => r.auth === 'required'), [...routes.values()].map((r) => r.auth))
+rejection = 401
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('requestRejection 401 passed through', out.status === 401 && out.body.error === 'unauthorized', out)
+rejection = 403
+out = await hit('/session-delete/delete', 'POST', same, { sessionId: 'keep-me' })
+check('requestRejection 403 passed through', out.status === 403 && out.body.error === 'unauthorized', out)
+rejection = null
+out = await hit('/session-delete/delete', 'POST', cross, { sessionId: 'keep-me' })
+check('admitted but cross-site still refused by guard', out.status === 403 && out.body.error === 'cross-site', out)
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('admitted same-origin request passes', out.status === 200, out)
+// missing connection service: fail closed
+apply({ ...ctx, inject: (_deps, cb) => cb({ webServer, workspaceRegistry: registry, logger: ctx.logger, effect: (fn) => { fn(); return () => {} } }) })
+out = await hit('/session-delete/trash', 'GET', { host: '127.0.0.1:55330', 'sec-fetch-site': 'same-origin' })
+check('missing connection fails closed with 403', out.status === 403 && out.body.error === 'no-connection', out)
 
 fs.rmSync(home, { recursive: true, force: true })
 console.log(fails.length === 0 ? '\nALL PASS' : `\n${fails.length} FAILED: ${fails.join(', ')}`)
