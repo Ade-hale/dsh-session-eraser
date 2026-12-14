@@ -6,7 +6,8 @@
  * The shipped GUI only offers fork and archive; this plugin adds the missing
  * delete route so the session context menu can remove a session for real.
  *
- * Routes (same DSH origin, same-origin guard applied to every one):
+ * Routes (DSH connection admission via `connection.requestRejection(req)` plus
+ * a same-origin guard, applied to every one; fail-closed without connection):
  *   POST /session-delete/delete          { sessionId } | { sessionIds: [] }
  *   GET  /session-delete/trash                        -> { entries }
  *   POST /session-delete/trash/restore   { name }
@@ -353,15 +354,32 @@ async function deleteOne(ctx, registry, home, sessionId, log) {
 }
 
 export function apply(ctx) {
-  ctx.inject(['webServer', 'workspaceRegistry'], (scoped) => {
+  ctx.inject(['webServer', 'workspaceRegistry', 'connection'], (scoped) => {
     const server = scoped.webServer
     const registry = scoped.workspaceRegistry
     const log = (message) => ctx.logger?.warn?.(message)
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/delete`,
       handler: async (req, res) => {
+        const conn = scoped.connection
+        if (!conn || typeof conn.requestRejection !== 'function') {
+          send(res, 403, { ok: false, error: 'no-connection' })
+          return
+        }
+        let rejection
+        try {
+          rejection = scoped.connection.requestRejection(req)
+        } catch {
+          send(res, 403, { ok: false, error: 'unauthorized' })
+          return
+        }
+        if (rejection) {
+          send(res, rejection === 401 || rejection === 403 ? rejection : 403, { ok: false, error: 'unauthorized' })
+          return
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -403,8 +421,25 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash`,
       handler: async (req, res) => {
+        const conn = scoped.connection
+        if (!conn || typeof conn.requestRejection !== 'function') {
+          send(res, 403, { ok: false, error: 'no-connection' })
+          return
+        }
+        let rejection
+        try {
+          rejection = scoped.connection.requestRejection(req)
+        } catch {
+          send(res, 403, { ok: false, error: 'unauthorized' })
+          return
+        }
+        if (rejection) {
+          send(res, rejection === 401 || rejection === 403 ? rejection : 403, { ok: false, error: 'unauthorized' })
+          return
+        }
         if (req.method !== 'GET') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -428,8 +463,25 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash/restore`,
       handler: async (req, res) => {
+        const conn = scoped.connection
+        if (!conn || typeof conn.requestRejection !== 'function') {
+          send(res, 403, { ok: false, error: 'no-connection' })
+          return
+        }
+        let rejection
+        try {
+          rejection = scoped.connection.requestRejection(req)
+        } catch {
+          send(res, 403, { ok: false, error: 'unauthorized' })
+          return
+        }
+        if (rejection) {
+          send(res, rejection === 401 || rejection === 403 ? rejection : 403, { ok: false, error: 'unauthorized' })
+          return
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -470,8 +522,25 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash/purge`,
       handler: async (req, res) => {
+        const conn = scoped.connection
+        if (!conn || typeof conn.requestRejection !== 'function') {
+          send(res, 403, { ok: false, error: 'no-connection' })
+          return
+        }
+        let rejection
+        try {
+          rejection = scoped.connection.requestRejection(req)
+        } catch {
+          send(res, 403, { ok: false, error: 'unauthorized' })
+          return
+        }
+        if (rejection) {
+          send(res, rejection === 401 || rejection === 403 ? rejection : 403, { ok: false, error: 'unauthorized' })
+          return
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
@@ -500,8 +569,25 @@ export function apply(ctx) {
 
     scoped.effect(() => server.register({
       kind: 'exact',
+      auth: 'required',
       path: `${ROUTE}/trash/empty`,
       handler: async (req, res) => {
+        const conn = scoped.connection
+        if (!conn || typeof conn.requestRejection !== 'function') {
+          send(res, 403, { ok: false, error: 'no-connection' })
+          return
+        }
+        let rejection
+        try {
+          rejection = scoped.connection.requestRejection(req)
+        } catch {
+          send(res, 403, { ok: false, error: 'unauthorized' })
+          return
+        }
+        if (rejection) {
+          send(res, rejection === 401 || rejection === 403 ? rejection : 403, { ok: false, error: 'unauthorized' })
+          return
+        }
         if (req.method !== 'POST') {
           send(res, 405, { ok: false, error: 'method' })
           return
